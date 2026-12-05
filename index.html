@@ -26,7 +26,7 @@ th{font-size:12px;color:var(--mut);font-weight:600}
 .v{font-size:15px;padding:10px;border-left:3px solid var(--ac);background:var(--bg);border-radius:4px}
 button{padding:6px 10px;border:1px solid var(--bd);border-radius:6px;background:var(--card);color:var(--tx);font:inherit;cursor:pointer}button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
 </style></head><body><main>
-<h1>169 MHz range and duty cycle: LoRa vs GFSK</h1>
+<h1>Range and duty cycle: LoRa vs GFSK (150 to 1500 MHz)</h1>
 <p class="s">Compares range in open country, Kidderminster-style outskirts and Birmingham-style city, against your duty cycle budget.</p>
 
 <div class="card"><h2>Your link</h2><div class="g">
@@ -40,7 +40,8 @@ button{padding:6px 10px;border:1px solid var(--bd);border-radius:6px;background:
 <label>Duty cycle limit (%)<input id="dc" type="number" value="1" step="0.1"></label>
 <label>RX noise figure (dB)<input id="nf" type="number" value="6" step="0.5"></label>
 <label>Extra margin (dB)<input id="xm" type="number" value="0" step="1"></label>
-</div><div id="erp" class="note" style="margin-top:8px"></div></div>
+<label>Frequency (MHz)<input id="fq" type="number" value="169.4" step="0.1" min="150" max="1500"></label>
+</div><div id="erp" class="note" style="margin-top:8px"></div><button id="pmesh" type="button" style="margin-top:8px">Preset: Meshtastic LongFast, 868 MHz</button></div>
 
 <div class="two">
 <div class="card"><h2 class="l">LoRa</h2><div class="g">
@@ -58,21 +59,24 @@ button{padding:6px 10px;border:1px solid var(--bd);border-radius:6px;background:
 <div class="card"><div class="v" id="verdict"></div></div>
 <div class='card'><h2>Map: rough range and settings finder</h2><div class='g'>
 <label>Path environment<select id='pe'><option value='0'>Open country</option><option value='1' selected>Outskirts</option><option value='2'>City</option></select></label>
+<label>Path model<select id='pm'><option value='h'>Statistical (Hata)</option><option value='t'>Terrain profile A to B</option></select></label>
+<label>Flat-earth horizon cap<select id='hc'><option value='off'>Off</option><option value='on'>On</option></select></label>
 <label>Target beacon interval (s)<input id='tb' type='number' value='60' min='1'></label>
 <label>Max occupied bandwidth (kHz)<input id='mbw' type='number' value='50' min='1'></label>
 </div>
 <div style='margin:8px 0'><button id='bA' class='on'>Place base station (A)</button> <button id='bB'>Place tracker (B)</button> <button id='bC'>Reset view</button></div>
 <div id='map' style='height:460px;border:1px solid var(--bd);border-radius:8px'></div>
 <div class='note'>Click the map to place the selected point, or drag the markers. Rings show LoRa (solid) and GFSK (dashed) range from A. Map data &copy; OpenStreetMap contributors.</div>
+<canvas id='pf' style='width:100%;height:150px;border:1px solid var(--bd);border-radius:8px;margin-top:8px;display:none'></canvas>
 <p id='mapinfo' style='margin:10px 0 6px'></p><div class='sc'><table id='sug'></table></div></div>
 <div class="card note">
-Model: sensitivity = thermal noise + effective noise figure + required SNR. Effective noise figure combines your receiver with man-made VHF noise (approx. ITU-R P.372: rural 5 dB, residential 11 dB, city 15 dB). Path loss uses Okumura-Hata (open, suburban, urban) at 169.4 MHz, never less than free space. All ranges are capped at the radio horizon (marked *), so taller masts would extend them. Fade margins: 6 / 10 / 14 dB. Hata is extrapolated at low antenna heights, so treat results as estimates and test on site. Check the maximum channel width allowed in your sub-band against the occupied bandwidth shown. FSK packet = 4 byte preamble, 3 byte sync, 1 length byte, payload, 2 byte CRC. LoRa uses explicit header, CRC on, 8 symbol preamble.
+Model: sensitivity = thermal noise + effective noise figure + required SNR. Effective noise figure combines your receiver with man-made VHF noise (approx. ITU-R P.372: rural 5 dB, residential 11 dB, city 15 dB). Path loss uses Okumura-Hata (open, suburban, urban) at the chosen frequency (valid roughly 150-1500 MHz), never less than free space. The flat-earth horizon cap is optional (marked *). Terrain mode uses free elevation data (Copernicus GLO-90 via Open-Meteo, 90 m resolution; attribution: Copernicus DEM and Open-Meteo.com) with Deygout knife-edge diffraction and a small clutter allowance. It applies to the A to B link only; the rings stay statistical. Fade margins: 6 / 10 / 14 dB. Hata is extrapolated at low antenna heights, so treat results as estimates and test on site. Check the maximum channel width allowed in your sub-band against the occupied bandwidth shown. FSK packet = 4 byte preamble, 3 byte sync, 1 length byte, payload, 2 byte CRC. LoRa uses explicit header, CRC on, 8 symbol preamble.
 </div>
 <script src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js'></script>
 <script>
 const $=id=>document.getElementById(id),F=169.4,lg=Math.log10;
 const SNR={7:-7.5,8:-10,9:-12.5,10:-15,11:-17.5,12:-20};
-const BWS=[7.81,10.42,15.63,20.83,31.25,41.67,62.5,125],BRS=[1.2,2.4,4.8,9.6,19.2];
+const BWS=[7.81,10.42,15.63,20.83,31.25,41.67,62.5,125,250,500],BRS=[1.2,2.4,4.8,9.6,19.2];
 $('sf').innerHTML=[7,8,9,10,11,12].map(s=>`<option ${s==9?'selected':''}>${s}</option>`).join('');
 $('bw').innerHTML=BWS.map(b=>`<option ${b==31.25?'selected':''}>${b}</option>`).join('');
 $('br').innerHTML=BRS.map(b=>`<option ${b==2.4?'selected':''}>${b}</option>`).join('');
@@ -82,7 +86,7 @@ const ENV=[
  {n:'City (Birmingham)',k:'urb',fa:15,fm:14}];
 let capf={},lastCap=false;const v=id=>parseFloat($(id).value);
 function hata(d,hb,hm,k){
- d=Math.max(d,0.02);const f=F;
+ d=Math.max(d,0.02);const f=v('fq')||169.4;
  const a=(1.1*lg(f)-0.7)*hm-(1.56*lg(f)-0.8);
  let L=69.55+26.16*lg(f)-13.82*lg(hb)-a+(44.9-6.55*lg(hb))*lg(d);
  if(k=='sub')L-=2*Math.pow(lg(f/28),2)+5.4;
@@ -93,7 +97,7 @@ function range(allowed,hb,hm,k){
  let lo=0.02,hi=300;lastCap=false;
  if(hata(lo,hb,hm,k)>allowed)return 0;
  for(let i=0;i<60;i++){const m=(lo+hi)/2;hata(m,hb,hm,k)<=allowed?lo=m:hi=m}
- {const h=4.12*(Math.sqrt(hm)+Math.sqrt(hb));if(lo>h){lo=h;lastCap=true}}
+ {const h=4.12*(Math.sqrt(hm)+Math.sqrt(hb));if($('hc').value=='on'&&lo>h){lo=h;lastCap=true}}
  return lo}
 function effNF(nf,fa){return 10*lg(Math.pow(10,nf/10)+Math.pow(10,fa/10)-1)}
 function loraAir(sf,bw,cr,pl){
@@ -103,7 +107,7 @@ function loraAir(sf,bw,cr,pl){
 const fmt=(x,d=1)=>x>=100?'>100':x.toFixed(d);
 function fmtT(s){return s>=60?(s/60).toFixed(1)+' min':s>=10?s.toFixed(0)+' s':s.toFixed(1)+' s'}
 function calc(){
- capf={};const tx=v('tx'),gt=v('gt'),gr=v('gr'),cl=v('cl'),ht=v('ht'),hb=v('hb'),pl=v('pl'),dc=v('dc')/100,nf=v('nf'),xm=v('xm');
+ capf={};updFa();const tx=v('tx'),gt=v('gt'),gr=v('gr'),cl=v('cl'),ht=v('ht'),hb=v('hb'),pl=v('pl'),dc=v('dc')/100,nf=v('nf'),xm=v('xm');
  const eirp=tx+gt-cl,erp=eirp-2.15;
  $('erp').innerHTML=`ERP ≈ ${(erp).toFixed(1)} dBm (${(Math.pow(10,erp/10)).toFixed(0)} mW)`+(erp>27.01?' <span class="warn">above 500 mW ERP, reduce TX power or antenna gain</span>':'');
  const sf=+$('sf').value,bw=v('bw'),cr=+$('cr').value,br=v('br'),dev=v('dev'),eb=v('eb');
@@ -147,12 +151,40 @@ const cF=L.circle(mA.getLatLng(),{radius:1,color:'#d2691e',weight:2,dashArray:'6
 const ln=L.polyline([mA.getLatLng(),mB.getLatLng()],{color:'#888',dashArray:'3 3',weight:1}).addTo(map);
 map.on('click',ev=>{(act=='A'?mA:mB).setLatLng(ev.latlng);mapUpdate()});
 mA.on('drag',mapUpdate);mB.on('drag',mapUpdate);
+function updFa(){const f=v('fq')||169.4;[67.2,72.5,76.8].forEach((c,i)=>ENV[i].fa=Math.max(0,c-27.7*lg(f)))}
+let TP=null,tmr=null;
+async function doFetch(a,b,k){
+ const n=Math.min(100,Math.max(10,Math.ceil(a.distanceTo(b)/90)+1)),la=[],lo=[];
+ for(let i=0;i<n;i++){const f=i/(n-1);la.push((a.lat+(b.lat-a.lat)*f).toFixed(5));lo.push((a.lng+(b.lng-a.lng)*f).toFixed(5))}
+ try{const r=await fetch('https://api.open-meteo.com/v1/elevation?latitude='+la.join(',')+'&longitude='+lo.join(','));if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();TP={k,el:j.elevation}}
+ catch(x){TP={k,err:String(x.message||x)}}
+ mapUpdate()}
+function terrainCalc(a,b,d,hb,ht,e){
+ const k=[a.lat,a.lng,b.lat,b.lng].map(x=>x.toFixed(4)).join(','),hp=hata(d,hb,ht,e.k);
+ if(!TP||TP.k!=k){clearTimeout(tmr);tmr=setTimeout(()=>doFetch(a,b,k),600);return{pl:hp,txt:'Fetching terrain profile, using the statistical model meanwhile.'}}
+ if(TP.err)return{pl:hp,txt:'Terrain lookup failed ('+TP.err+'), using the statistical model.'};
+ const el=TP.el.map(x=>x==null?0:x),N=el.length,D=d*1000,f=v('fq')||169.4,lam=299.79/f,R=6371000*4/3;
+ const x=el.map((_,i)=>D*i/(N-1)),tb=el.map((h,i)=>h+x[i]*(D-x[i])/(2*R)),hs=tb.slice(),hA=el[0]+hb,hB=el[N-1]+ht;
+ hs[0]=hA;hs[N-1]=hB;
+ const J=u=>u>-0.78?6.9+20*lg(Math.sqrt((u-0.1)**2+1)+u-0.1):0;
+ const vo=(i,i0,i1)=>{const d1=x[i]-x[i0],d2=x[i1]-x[i],hl=hs[i0]+(hs[i1]-hs[i0])*d1/(d1+d2);return (hs[i]-hl)*Math.sqrt(2*(d1+d2)/(lam*d1*d2))};
+ const dey=(i0,i1,dp)=>{let bi=-1,bv=-9;for(let i=i0+1;i<i1;i++){const u=vo(i,i0,i1);if(u>bv){bv=u;bi=i}}if(bi<0||bv<=-0.78)return 0;return J(bv)+(dp<1?dey(i0,bi,dp+1)+dey(bi,i1,dp+1):0)};
+ const diff=Math.min(dey(0,N-1,0),60),fs=32.45+20*lg(f)+20*lg(d),cl=[0,5,10][+$('pe').value],pl=fs+diff+cl;
+ return{pl,prof:{x,tb,hA,hB,D,el},txt:`Terrain: A is ${el[0].toFixed(0)} m and B ${el[N-1].toFixed(0)} m above sea level. Free-space ${fs.toFixed(0)} dB + diffraction ${diff.toFixed(0)} dB + clutter ${cl} dB = ${pl.toFixed(0)} dB.${diff<1?' Line of sight looks clear.':''}`}}
+function drawProf(T){
+ const c=$('pf');if(!T||!T.prof){c.style.display='none';return}
+ c.style.display='block';const dpr=window.devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;c.width=w*dpr;c.height=h*dpr;
+ const g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);const P=T.prof,st=getComputedStyle(document.documentElement),col=n=>st.getPropertyValue(n).trim();
+ const lo=Math.min(...P.tb)-10,hi=Math.max(...P.tb,P.hA,P.hB)+25,X=x=>x/P.D*(w-10)+5,Y=y=>h-5-(y-lo)/(hi-lo)*(h-22);
+ g.fillStyle=col('--bd');g.beginPath();g.moveTo(X(0),h);P.tb.forEach((y,i)=>g.lineTo(X(P.x[i]),Y(y)));g.lineTo(X(P.D),h);g.fill();
+ g.strokeStyle=col('--ac');g.lineWidth=2;g.beginPath();g.moveTo(X(0),Y(P.hA));g.lineTo(X(P.D),Y(P.hB));g.stroke();
+ g.fillStyle=col('--mut');g.font='11px system-ui';g.fillText('Terrain A to B incl. earth curvature (grey), sight line (blue), antenna heights included',8,13)}
 function mapUpdate(){
- const e=ENV[+$('pe').value],tx=v('tx'),gt=v('gt'),gr=v('gr'),cl=v('cl'),ht=v('ht'),hb=v('hb'),pl=v('pl'),dc=v('dc')/100,xm=v('xm'),cr=+$('cr').value,eb=v('eb'),tb=v('tb'),mb=v('mbw');
+ updFa();const e=ENV[+$('pe').value],tx=v('tx'),gt=v('gt'),gr=v('gr'),cl=v('cl'),ht=v('ht'),hb=v('hb'),pl=v('pl'),dc=v('dc')/100,xm=v('xm'),cr=+$('cr').value,eb=v('eb'),tb=v('tb'),mb=v('mbw');
  const eirp=tx+gt-cl,n=effNF(v('nf'),e.fa),al=s=>eirp+gr-s-e.fm-xm;
  const sl=(bw,sf)=>-174+10*lg(bw*1000)+n+SNR[sf],sf2=br=>-174+10*lg(br*1000)+n+eb;
  RING={l:range(al(sl(v('bw'),+$('sf').value)),hb,ht,e.k),f:range(al(sf2(v('br'))),hb,ht,e.k)};
- const a=mA.getLatLng(),b=mB.getLatLng(),d=a.distanceTo(b)/1000,PL=hata(d,hb,ht,e.k),hz=4.12*(Math.sqrt(ht)+Math.sqrt(hb));
+ const a=mA.getLatLng(),b=mB.getLatLng(),d=a.distanceTo(b)/1000,hz=4.12*(Math.sqrt(ht)+Math.sqrt(hb)),TM=$('pm').value=='t',T=TM?terrainCalc(a,b,d,hb,ht,e):null,PL=TM?T.pl:hata(d,hb,ht,e.k);
  const CL=[],CF=[];
  for(const sf of [7,8,9,10,11,12])for(const bw of BWS){if(bw>mb)continue;const t=loraAir(sf,bw,cr,pl);CL.push({n:'LoRa SF'+sf+' / '+bw+' kHz',occ:bw,t,m:al(sl(bw,sf))-PL})}
  for(const br of [0.6,...BRS]){const occ=2*br;if(occ>mb)continue;const t=(4+3+1+pl+2)*8/(br*1000);CF.push({n:'GFSK '+br+' kbps, dev '+(br/2).toFixed(2)+' kHz',occ,t,m:al(sf2(br))-PL})}
@@ -166,7 +198,7 @@ function mapUpdate(){
  $('sug').innerHTML=h;
  const bl=best(CL),bf=best(CF);
  let t=`A (base) ${g(a)} to B (tracker) ${g(b)}: ${d.toFixed(1)} km in ${e.n.toLowerCase()}. Rings from A: LoRa ${RING.l.toFixed(1)} km, GFSK ${RING.f.toFixed(1)} km.`;
- if(d>hz)t+=` <span class='warn'>B is beyond the ~${hz.toFixed(0)} km radio horizon for these heights, so only terrain luck or taller masts will do it.</span>`;
+ if(TM)t+=' '+T.txt;if(d>hz&&!TM)t+=` <span class='warn'>B is beyond the ~${hz.toFixed(0)} km radio horizon for these heights, so only terrain luck or taller masts will do it.</span>`;
  const top=[pl2[0],pf[0]].filter(Boolean).sort((p,q)=>q.m-p.m)[0];
  if(!top||top.m<0)t+=" <span class='warn'>Nothing that meets your beacon target closes this path.</span>";
  if(bl&&bf)t+=` Best margin ignoring beacon rate: ${bl.n} at ${bl.m.toFixed(1)} dB (one packet per ${fmtT(bl.t/dc)}); ${bf.n} at ${bf.m.toFixed(1)} dB.`;
@@ -174,10 +206,11 @@ function mapUpdate(){
  $('mapinfo').innerHTML=t;
  cL.setLatLng(a).setRadius(Math.max(RING.l,0.01)*1000).setTooltipContent('LoRa '+RING.l.toFixed(1)+' km');
  cF.setLatLng(a).setRadius(Math.max(RING.f,0.01)*1000).setTooltipContent('GFSK '+RING.f.toFixed(1)+' km');
- ln.setLatLngs([a,b])}
+ ln.setLatLngs([a,b]);drawProf(T)}
 $('bA').onclick=()=>{act='A';$('bA').className='on';$('bB').className=''};
 $('bB').onclick=()=>{act='B';$('bB').className='on';$('bA').className=''};
 $('bC').onclick=()=>map.setView([52.43,-2.07],9);
 document.querySelectorAll('input,select').forEach(e=>e.addEventListener('input',mapUpdate));
+$('pmesh').onclick=()=>{[['fq',868],['tx',22],['sf',11],['bw',250],['cr',1],['mbw',500],['hb',5],['pm','t']].forEach(q=>$(q[0]).value=q[1]);$('fq').dispatchEvent(new Event('input'))};
 calc();mapUpdate();
 </script></main></body></html>
