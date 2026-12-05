@@ -41,7 +41,7 @@ button{padding:6px 10px;border:1px solid var(--bd);border-radius:6px;background:
 <label>RX noise figure (dB)<input id="nf" type="number" value="6" step="0.5"></label>
 <label>Extra margin (dB)<input id="xm" type="number" value="0" step="1"></label>
 <label>Frequency (MHz)<input id="fq" type="number" value="169.4" step="0.1" min="150" max="1500"></label>
-</div><div id="erp" class="note" style="margin-top:8px"></div><button id="pmesh" type="button" style="margin-top:8px">Preset: Meshtastic LongFast, 868 MHz</button></div>
+</div><div id="erp" class="note" style="margin-top:8px"></div><button id="rst" type="button" style="margin-top:8px">Reset to 169 MHz ISM defaults</button> <button id="pmesh" type="button" style="margin-top:8px">Preset: Meshtastic LongFast, 868 MHz</button></div>
 
 <div class="two">
 <div class="card"><h2 class="l">LoRa</h2><div class="g">
@@ -212,5 +212,7 @@ $('bB').onclick=()=>{act='B';$('bB').className='on';$('bA').className=''};
 $('bC').onclick=()=>map.setView([52.43,-2.07],9);
 document.querySelectorAll('input,select').forEach(e=>e.addEventListener('input',mapUpdate));
 $('pmesh').onclick=()=>{[['fq',868],['tx',22],['sf',11],['bw',250],['cr',1],['mbw',500],['hb',5],['pm','t']].forEach(q=>$(q[0]).value=q[1]);$('fq').dispatchEvent(new Event('input'))};
+const DEF={};document.querySelectorAll('input,select').forEach(e=>{if(e.id&&e.type!='file')DEF[e.id]=e.value});
+$('rst').onclick=()=>{Object.keys(DEF).forEach(k=>$(k).value=DEF[k]);mA.setLatLng([52.388,-2.249]);mB.setLatLng([52.486,-1.890]);act='A';$('bA').className='on';$('bB').className='';map.setView([52.43,-2.07],9);TP=null;calc();mapUpdate()};
 calc();mapUpdate();
 </script></main></body></html>
