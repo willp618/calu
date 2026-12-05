@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>169 MHz LoRa vs GFSK range calculator</title>
+<link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css'>
+<style>
+:root{--bg:#f7f7f5;--card:#fff;--tx:#1d1d1b;--mut:#666;--bd:#ddd;--ac:#1f6feb;--ac2:#d2691e;--warn:#b42318;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161615;--card:#201f1e;--tx:#ececea;--mut:#a0a09b;--bd:#3a3936;--ac:#58a6ff;--ac2:#f0a060;--warn:#ff8a80}}
+:root[data-theme="dark"]{--bg:#161615;--card:#201f1e;--tx:#ececea;--mut:#a0a09b;--bd:#3a3936;--ac:#58a6ff;--ac2:#f0a060;--warn:#ff8a80}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,sans-serif}
+main{max-width:900px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:4px 0}h2{font-size:15px;margin:0 0 10px}
+p.s{color:var(--mut);margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px;margin-bottom:14px}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+label{display:block;font-size:12px;color:var(--mut)}
+input,select{width:100%;padding:6px;margin-top:2px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--tx);font:inherit}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:620px){.two{grid-template-columns:1fr}}
+.sc{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:480px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--bd);text-align:left}
+th{font-size:12px;color:var(--mut);font-weight:600}
+.l{color:var(--ac);font-weight:600}.f{color:var(--ac2);font-weight:600}
+.bar{height:6px;border-radius:3px;margin-top:3px}
+.warn{color:var(--warn)}.note{font-size:12px;color:var(--mut)}
+.v{font-size:15px;padding:10px;border-left:3px solid var(--ac);background:var(--bg);border-radius:4px}
+button{padding:6px 10px;border:1px solid var(--bd);border-radius:6px;background:var(--card);color:var(--tx);font:inherit;cursor:pointer}button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+</style></head><body><main>
+<h1>169 MHz range and duty cycle: LoRa vs GFSK</h1>
+<p class="s">Compares range in open country, Kidderminster-style outskirts and Birmingham-style city, against your duty cycle budget.</p>
+
+<div class="card"><h2>Your link</h2><div class="g">
+<label>TX power at module (dBm)<input id="tx" type="number" value="27" step="0.5"></label>
+<label>TX antenna gain (dBi)<input id="gt" type="number" value="2.5" step="0.5"></label>
+<label>RX antenna gain (dBi)<input id="gr" type="number" value="2.5" step="0.5"></label>
+<label>Cable/connector loss (dB)<input id="cl" type="number" value="1" step="0.5"></label>
+<label>Tracker height (m)<input id="ht" type="number" value="2" min="1"></label>
+<label>Base station height (m)<input id="hb" type="number" value="10" min="1"></label>
+<label>Payload (bytes)<input id="pl" type="number" value="50" min="1" max="200"></label>
+<label>Duty cycle limit (%)<input id="dc" type="number" value="1" step="0.1"></label>
+<label>RX noise figure (dB)<input id="nf" type="number" value="6" step="0.5"></label>
+<label>Extra margin (dB)<input id="xm" type="number" value="0" step="1"></label>
+</div><div id="erp" class="note" style="margin-top:8px"></div></div>
+
+<div class="two">
+<div class="card"><h2 class="l">LoRa</h2><div class="g">
+<label>Spreading factor<select id="sf"></select></label>
+<label>Bandwidth (kHz)<select id="bw"></select></label>
+<label>Coding rate<select id="cr"><option value="1">4/5</option><option value="2">4/6</option><option value="3">4/7</option><option value="4">4/8</option></select></label>
+</div></div>
+<div class="card"><h2 class="f">FSK / GFSK</h2><div class="g">
+<label>Bit rate (kbps)<select id="br"></select></label>
+<label>Deviation (kHz)<input id="dev" type="number" value="1.2" step="0.1"></label>
+<label>Required Eb/N0 (dB)<input id="eb" type="number" value="12" step="0.5"></label>
+</div></div></div>
+
+<div class="card sc"><table id="res"></table></div>
+<div class="card"><div class="v" id="verdict"></div></div>
+<div class='card'><h2>Map: rough range and settings finder</h2><div class='g'>
+<label>Path environment<select id='pe'><option value='0'>Open country</option><option value='1' selected>Outskirts</option><option value='2'>City</option></select></label>
+<label>Target beacon interval (s)<input id='tb' type='number' value='60' min='1'></label>
+<label>Max occupied bandwidth (kHz)<input id='mbw' type='number' value='50' min='1'></label>
+</div>
+<div style='margin:8px 0'><button id='bA' class='on'>Place base station (A)</button> <button id='bB'>Place tracker (B)</button> <button id='bC'>Reset view</button></div>
+<div id='map' style='height:460px;border:1px solid var(--bd);border-radius:8px'></div>
+<div class='note'>Click the map to place the selected point, or drag the markers. Rings show LoRa (solid) and GFSK (dashed) range from A. Map data &copy; OpenStreetMap contributors.</div>
+<p id='mapinfo' style='margin:10px 0 6px'></p><div class='sc'><table id='sug'></table></div></div>
+<div class="card note">
+Model: sensitivity = thermal noise + effective noise figure + required SNR. Effective noise figure combines your receiver with man-made VHF noise (approx. ITU-R P.372: rural 5 dB, residential 11 dB, city 15 dB). Path loss uses Okumura-Hata (open, suburban, urban) at 169.4 MHz, never less than free space. All ranges are capped at the radio horizon (marked *), so taller masts would extend them. Fade margins: 6 / 10 / 14 dB. Hata is extrapolated at low antenna heights, so treat results as estimates and test on site. Check the maximum channel width allowed in your sub-band against the occupied bandwidth shown. FSK packet = 4 byte preamble, 3 byte sync, 1 length byte, payload, 2 byte CRC. LoRa uses explicit header, CRC on, 8 symbol preamble.
+</div>
+<script src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js'></script>
+<script>
+const $=id=>document.getElementById(id),F=169.4,lg=Math.log10;
+const SNR={7:-7.5,8:-10,9:-12.5,10:-15,11:-17.5,12:-20};
+const BWS=[7.81,10.42,15.63,20.83,31.25,41.67,62.5,125],BRS=[1.2,2.4,4.8,9.6,19.2];
+$('sf').innerHTML=[7,8,9,10,11,12].map(s=>`<option ${s==9?'selected':''}>${s}</option>`).join('');
+$('bw').innerHTML=BWS.map(b=>`<option ${b==31.25?'selected':''}>${b}</option>`).join('');
+$('br').innerHTML=BRS.map(b=>`<option ${b==2.4?'selected':''}>${b}</option>`).join('');
+const ENV=[
+ {n:'Open country',k:'open',fa:5,fm:6},
+ {n:'Outskirts (Kidderminster)',k:'sub',fa:11,fm:10},
+ {n:'City (Birmingham)',k:'urb',fa:15,fm:14}];
+let capf={},lastCap=false;const v=id=>parseFloat($(id).value);
+function hata(d,hb,hm,k){
+ d=Math.max(d,0.02);const f=F;
+ const a=(1.1*lg(f)-0.7)*hm-(1.56*lg(f)-0.8);
+ let L=69.55+26.16*lg(f)-13.82*lg(hb)-a+(44.9-6.55*lg(hb))*lg(d);
+ if(k=='sub')L-=2*Math.pow(lg(f/28),2)+5.4;
+ if(k=='open')L-=4.78*Math.pow(lg(f),2)-18.33*lg(f)+40.94;
+ const fs=32.45+20*lg(f)+20*lg(d);
+ return Math.max(L,fs)}
+function range(allowed,hb,hm,k){
+ let lo=0.02,hi=300;lastCap=false;
+ if(hata(lo,hb,hm,k)>allowed)return 0;
+ for(let i=0;i<60;i++){const m=(lo+hi)/2;hata(m,hb,hm,k)<=allowed?lo=m:hi=m}
+ {const h=4.12*(Math.sqrt(hm)+Math.sqrt(hb));if(lo>h){lo=h;lastCap=true}}
+ return lo}
+function effNF(nf,fa){return 10*lg(Math.pow(10,nf/10)+Math.pow(10,fa/10)-1)}
+function loraAir(sf,bw,cr,pl){
+ const ts=Math.pow(2,sf)/(bw*1000),de=ts>0.016?1:0;
+ const n=Math.max(Math.ceil((8*pl-4*sf+28+16)/(4*(sf-2*de)))*(cr+4),0)+8;
+ return (n+12.25)*ts}
+const fmt=(x,d=1)=>x>=100?'>100':x.toFixed(d);
+function fmtT(s){return s>=60?(s/60).toFixed(1)+' min':s>=10?s.toFixed(0)+' s':s.toFixed(1)+' s'}
+function calc(){
+ capf={};const tx=v('tx'),gt=v('gt'),gr=v('gr'),cl=v('cl'),ht=v('ht'),hb=v('hb'),pl=v('pl'),dc=v('dc')/100,nf=v('nf'),xm=v('xm');
+ const eirp=tx+gt-cl,erp=eirp-2.15;
+ $('erp').innerHTML=`ERP ≈ ${(erp).toFixed(1)} dBm (${(Math.pow(10,erp/10)).toFixed(0)} mW)`+(erp>27.01?' <span class="warn">above 500 mW ERP, reduce TX power or antenna gain</span>':'');
+ const sf=+$('sf').value,bw=v('bw'),cr=+$('cr').value,br=v('br'),dev=v('dev'),eb=v('eb');
+ const tL=loraAir(sf,bw,cr,pl),tF=(4+3+1+pl+2)*8/(br*1000);
+ const occF=br+2*dev;
+ const mode=(n,t,sens)=>({t,sens,r:ENV.map(e=>{
+   const s=sens(effNF(nf,e.fa));
+   const d=range(eirp+gr-s-e.fm-xm,hb,ht,e.k);(capf[n]=capf[n]||[]).push(lastCap);return d})});
+ const L=mode('l',tL,n=>-174+10*lg(bw*1000)+n+SNR[sf]);
+ const Fk=mode('f',tF,n=>-174+10*lg(br*1000)+n+eb);
+ const nom=ENV.map(e=>0);
+ const sensTxt=m=>ENV.map(e=>m.sens(effNF(nf,e.fa)).toFixed(0)).join(' / ');
+ const mx=Math.max(...L.r,...Fk.r,1);
+ const bar=(x,c)=>`<div class="bar" style="width:${Math.max(2,100*Math.min(x,mx)/mx)}%;background:var(--${c})"></div>`;
+ const rows=[
+  ['Occupied bandwidth',bw+' kHz',occF.toFixed(1)+' kHz (approx.)'],
+  ['Sensitivity open / outskirts / city (dBm)',sensTxt(L),sensTxt(Fk)],
+  ['Packet airtime',(L.t*1000).toFixed(0)+' ms',(Fk.t*1000).toFixed(0)+' ms'],
+  ['Packets per hour at limit',Math.floor(3600*dc/L.t),Math.floor(3600*dc/Fk.t)],
+  ['Shortest beacon interval',fmtT(L.t/dc),fmtT(Fk.t/dc)],
+  ['Meets '+v('tb')+' s beacon target',L.t/dc<=v('tb')?'Yes':'No',Fk.t/dc<=v('tb')?'Yes':'No']];
+ let h='<tr><th></th><th class="l">LoRa SF'+sf+' / '+bw+' kHz</th><th class="f">GFSK '+br+' kbps</th></tr>';
+ rows.forEach(r=>h+=`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`);
+ ENV.forEach((e,i)=>h+=`<tr><td><b>Range: ${e.n}</b></td><td>${fmt(L.r[i])} km${capf.l[i]?'*':''}${bar(L.r[i],'ac')}</td><td>${fmt(Fk.r[i])} km${capf.f[i]?'*':''}${bar(Fk.r[i],'ac2')}</td></tr>`);
+ $('res').innerHTML=h;
+ const c=2,ratio=L.r[c]/Math.max(Fk.r[c],0.001);
+ let t=`In the city, LoRa reaches about ${fmt(L.r[c])} km against ${fmt(Fk.r[c])} km for GFSK (${ratio.toFixed(1)}× farther), but needs ${fmtT(L.t/dc)} between beacons against ${fmtT(Fk.t/dc)}.`;
+ const need=v('tb')||60;
+ if(L.t/dc>need)t+=` For a beacon every ${need} s, LoRa at these settings breaks the duty cycle limit.`;
+ else t+=` Both fit a ${need} s beacon, so range may be the better trade.`;
+ $('verdict').textContent=t}
+$('br').addEventListener('change',()=>{$('dev').value=(v('br')/2).toFixed(1);calc()});
+document.querySelectorAll('input,select').forEach(e=>e.addEventListener('input',calc));
+let act='A',RING={l:0,f:0};
+const map=L.map('map').setView([52.43,-2.07],9);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+const mk=(ll,t)=>L.marker(ll,{draggable:true}).addTo(map).bindTooltip(t,{permanent:true,direction:'top'});
+const mA=mk([52.388,-2.249],'A base'),mB=mk([52.486,-1.890],'B tracker');
+const cL=L.circle(mA.getLatLng(),{radius:1,color:'#1f6feb',weight:2,fill:false}).addTo(map).bindTooltip('',{sticky:true});
+const cF=L.circle(mA.getLatLng(),{radius:1,color:'#d2691e',weight:2,dashArray:'6 4',fill:false}).addTo(map).bindTooltip('',{sticky:true});
+const ln=L.polyline([mA.getLatLng(),mB.getLatLng()],{color:'#888',dashArray:'3 3',weight:1}).addTo(map);
+map.on('click',ev=>{(act=='A'?mA:mB).setLatLng(ev.latlng);mapUpdate()});
+mA.on('drag',mapUpdate);mB.on('drag',mapUpdate);
+function mapUpdate(){
+ const e=ENV[+$('pe').value],tx=v('tx'),gt=v('gt'),gr=v('gr'),cl=v('cl'),ht=v('ht'),hb=v('hb'),pl=v('pl'),dc=v('dc')/100,xm=v('xm'),cr=+$('cr').value,eb=v('eb'),tb=v('tb'),mb=v('mbw');
+ const eirp=tx+gt-cl,n=effNF(v('nf'),e.fa),al=s=>eirp+gr-s-e.fm-xm;
+ const sl=(bw,sf)=>-174+10*lg(bw*1000)+n+SNR[sf],sf2=br=>-174+10*lg(br*1000)+n+eb;
+ RING={l:range(al(sl(v('bw'),+$('sf').value)),hb,ht,e.k),f:range(al(sf2(v('br'))),hb,ht,e.k)};
+ const a=mA.getLatLng(),b=mB.getLatLng(),d=a.distanceTo(b)/1000,PL=hata(d,hb,ht,e.k),hz=4.12*(Math.sqrt(ht)+Math.sqrt(hb));
+ const CL=[],CF=[];
+ for(const sf of [7,8,9,10,11,12])for(const bw of BWS){if(bw>mb)continue;const t=loraAir(sf,bw,cr,pl);CL.push({n:'LoRa SF'+sf+' / '+bw+' kHz',occ:bw,t,m:al(sl(bw,sf))-PL})}
+ for(const br of [0.6,...BRS]){const occ=2*br;if(occ>mb)continue;const t=(4+3+1+pl+2)*8/(br*1000);CF.push({n:'GFSK '+br+' kbps, dev '+(br/2).toFixed(2)+' kHz',occ,t,m:al(sf2(br))-PL})}
+ const pick=x=>x.filter(y=>y.t/dc<=tb).sort((p,q)=>q.m-p.m).slice(0,3),best=x=>x.slice().sort((p,q)=>q.m-p.m)[0];
+ const g=p=>p.lat.toFixed(3)+', '+p.lng.toFixed(3);
+ const row=x=>`<tr><td>${x.n}</td><td class='${x.m>=0?'':'warn'}'>${x.m>=0?'+':''}${x.m.toFixed(1)} dB</td><td>${(x.t*1000).toFixed(0)} ms</td><td>${fmtT(x.t/dc)}</td><td>${x.occ.toFixed(1)} kHz</td></tr>`;
+ let h='<tr><th>Suggested settings (best margin first)</th><th>Margin</th><th>Airtime</th><th>Min beacon</th><th>Occupied BW</th></tr>';
+ const pl2=pick(CL),pf=pick(CF);
+ h+=pl2.length?pl2.map(row).join(''):'<tr><td colspan=5>No LoRa setting meets the beacon target within the bandwidth limit</td></tr>';
+ h+=pf.length?pf.map(row).join(''):'<tr><td colspan=5>No GFSK setting meets the limits</td></tr>';
+ $('sug').innerHTML=h;
+ const bl=best(CL),bf=best(CF);
+ let t=`A (base) ${g(a)} to B (tracker) ${g(b)}: ${d.toFixed(1)} km in ${e.n.toLowerCase()}. Rings from A: LoRa ${RING.l.toFixed(1)} km, GFSK ${RING.f.toFixed(1)} km.`;
+ if(d>hz)t+=` <span class='warn'>B is beyond the ~${hz.toFixed(0)} km radio horizon for these heights, so only terrain luck or taller masts will do it.</span>`;
+ const top=[pl2[0],pf[0]].filter(Boolean).sort((p,q)=>q.m-p.m)[0];
+ if(!top||top.m<0)t+=" <span class='warn'>Nothing that meets your beacon target closes this path.</span>";
+ if(bl&&bf)t+=` Best margin ignoring beacon rate: ${bl.n} at ${bl.m.toFixed(1)} dB (one packet per ${fmtT(bl.t/dc)}); ${bf.n} at ${bf.m.toFixed(1)} dB.`;
+ t+=' Margin is after the environment fade margin, so 0 dB or more is a rough pass. Terrain is not modelled.';
+ $('mapinfo').innerHTML=t;
+ cL.setLatLng(a).setRadius(Math.max(RING.l,0.01)*1000).setTooltipContent('LoRa '+RING.l.toFixed(1)+' km');
+ cF.setLatLng(a).setRadius(Math.max(RING.f,0.01)*1000).setTooltipContent('GFSK '+RING.f.toFixed(1)+' km');
+ ln.setLatLngs([a,b])}
+$('bA').onclick=()=>{act='A';$('bA').className='on';$('bB').className=''};
+$('bB').onclick=()=>{act='B';$('bB').className='on';$('bA').className=''};
+$('bC').onclick=()=>map.setView([52.43,-2.07],9);
+document.querySelectorAll('input,select').forEach(e=>e.addEventListener('input',mapUpdate));
+calc();mapUpdate();
+</script></main></body></html>
